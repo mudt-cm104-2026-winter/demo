@@ -1,0 +1,49 @@
+# Your pipeline: every time something is merged into main, GitHub builds your
+# image and pushes it to Docker Hub. These are the commands you know from your
+# laptop. The difference: GitHub runs them, on a fresh machine, every time.
+#
+# Save this file in your team repository as
+#   .github/workflows/build-and-push.yml
+#
+# It needs two values from you, on github.com in your repository under
+# Settings -> Secrets and variables -> Actions:
+#   Variables -> DOCKERHUB_USERNAME   your Docker Hub user, lower case
+#   Secrets   -> DOCKERHUB_TOKEN      an access token from Docker Hub (Read & Write),
+#                                     never your password, never in a file
+name: Build and push
+
+# When does it run? On every push to main. A merged pull request is one, too.
+on:
+  push:
+    branches: [main]
+
+# This job only reads your code, so it gets no other rights on GitHub.
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest        # a fresh Linux machine, deleted afterwards
+    env:
+      # Becomes <user>/team-NN. The tag is added below.
+      IMAGE: ${{ vars.DOCKERHUB_USERNAME }}/${{ github.event.repository.name }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      # The first 7 characters of the commit, as in "git log --oneline".
+      # The tag tells you which commit is inside. "latest" does not.
+      - name: Use the commit as the tag
+        run: echo "TAG=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Build the image
+        run: docker build -t "$IMAGE:$TAG" .
+
+      - name: Log in to Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+
+      - name: Push the image
+        run: docker push "$IMAGE:$TAG"
